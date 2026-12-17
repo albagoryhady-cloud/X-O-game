@@ -1,185 +1,184 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>لعبة X - O الذكية أونلاين</title>
-    <!-- Firebase SDK v8 -->
-    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
-    <!-- مكتبة القصاصات الملونة الاحتفالية (Confetti) -->
-    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
-    <!-- ملف التنسيقات CSS -->
-    <link rel="stylesheet" href="style.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>لعبة X - O الذكية أونلاين</title>
+<meta name="description" content="لعبة إكس أو بالعربي: لعب محلي، ضد الكمبيوتر بتلات مستويات، وأونلاين في غرفة مع شات ومؤقت ولوحة نتائج.">
+<meta property="og:title" content="لعبة X - O الذكية أونلاين">
+<meta property="og:description" content="العب إكس أو مع صاحبك في غرفة بكود، أو ضد الكمبيوتر بتلات مستويات.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%232a2a40%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2718%27 text-anchor=%27middle%27 fill=%27%238f94fb%27 font-family=%27Arial%27%3EXO%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
+<canvas id="confetti-canvas"></canvas>
 
-    <canvas id="confetti-canvas"></canvas>
+<div id="net-banner" class="net-banner hidden">جاري الاتصال بالسيرفر... <span id="net-banner-text"></span></div>
 
-    <!-- 1. شاشة البداية والإعدادات -->
-    <div id="setup-screen" class="card">
-        <h1>لعبة X - O</h1>
-        
-        <div class="mode-select">
-            <button id="btn-pvp" class="mode-btn active" onclick="selectMode('pvp')">👥 لعب محلي (نفس الهاتف)</button>
-            <button id="btn-ai" class="mode-btn" onclick="selectMode('ai')">🤖 ضد الذكاء الاصطناعي</button>
-            <button id="btn-online" class="mode-btn" onclick="selectMode('online')">🌐 لعب أونلاين مع صديق</button>
+<!-- 1. شاشة البداية -->
+<div id="setup-screen" class="card">
+    <h1>لعبة X - O</h1>
+
+    <div class="mode-select">
+        <button id="btn-pvp" class="mode-btn active" type="button" data-mode="pvp">👥 لعب محلي (نفس الهاتف)</button>
+        <button id="btn-ai" class="mode-btn" type="button" data-mode="ai">🤖 ضد الذكاء الاصطناعي</button>
+        <button id="btn-online" class="mode-btn" type="button" data-mode="online">🌐 لعب أونلاين مع صديق</button>
+    </div>
+
+    <div class="input-group">
+        <label for="p1-input">اسمك (بيظهر للمنافس وفي لوحة النتائج):</label>
+        <input type="text" id="p1-input" maxlength="16" placeholder="اكتب اسمك" autocomplete="nickname">
+    </div>
+
+    <div class="input-group hidden" id="ai-level-group">
+        <label>مستوى الذكاء الاصطناعي:</label>
+        <div class="select-toggle-container">
+            <button id="lvl-easy-btn" type="button" class="toggle-btn" data-level="easy">مبتدئ 🌱</button>
+            <button id="lvl-medium-btn" type="button" class="toggle-btn active" data-level="medium">متوسط ⚡</button>
+            <button id="lvl-hard-btn" type="button" class="toggle-btn" data-level="hard">محترف 🧠</button>
         </div>
+    </div>
 
+    <div id="main-ai-stats" class="hidden">
+        <label class="mini-label">🏆 أفضل نتيجة ليك ضد الذكاء الاصطناعي:</label>
+        <div class="ai-stats-grid">
+            <div class="ai-stat-card"><div class="ai-stat-title">🌱 مبتدئ</div><div class="ai-stat-name" id="stat-easy-name">لا يوجد</div><div class="ai-stat-count" id="stat-easy-count">0 انتصارات</div></div>
+            <div class="ai-stat-card"><div class="ai-stat-title">⚡ متوسط</div><div class="ai-stat-name" id="stat-med-name">لا يوجد</div><div class="ai-stat-count" id="stat-med-count">0 انتصارات</div></div>
+            <div class="ai-stat-card"><div class="ai-stat-title">🧠 محترف</div><div class="ai-stat-name" id="stat-hard-name">لا يوجد</div><div class="ai-stat-count" id="stat-hard-count">0 انتصارات</div></div>
+        </div>
+        <div id="ai-badge" class="ai-badge hidden">🏅 كسبت الكمبيوتر في التلات مستويات</div>
+    </div>
+
+    <div class="input-group" id="symbol-select-group">
+        <label>اختر رمزك (للهوست / اللعب الفردي):</label>
+        <div class="select-toggle-container">
+            <button id="sym-x-btn" type="button" class="toggle-btn active-x" data-sym="X">X</button>
+            <button id="sym-o-btn" type="button" class="toggle-btn" data-sym="O">O</button>
+        </div>
+    </div>
+
+    <div id="online-options" class="hidden">
         <div class="input-group">
-            <label>اسمك:</label>
-            <input type="text" id="p1-input" value="اللاعب 1" placeholder="أدخل اسمك">
-        </div>
-
-        <div class="input-group hidden" id="ai-level-group">
-            <label>مستوى الذكاء الاصطناعي:</label>
+            <label>نوع الغرفة عند الإنشاء:</label>
             <div class="select-toggle-container">
-                <button id="lvl-easy-btn" type="button" class="toggle-btn" onclick="setAiLevel('easy')">مبتدئ 🌱</button>
-                <button id="lvl-medium-btn" type="button" class="toggle-btn active" onclick="setAiLevel('medium')">متوسط ⚡</button>
-                <button id="lvl-hard-btn" type="button" class="toggle-btn" onclick="setAiLevel('hard')">محترف 🧠</button>
+                <button id="room-public-btn" type="button" class="toggle-btn active">عامة 🌐</button>
+                <button id="room-private-btn" type="button" class="toggle-btn">خاصة 🔒</button>
             </div>
         </div>
 
-        <div id="main-ai-stats" class="hidden">
-            <label style="font-size: 0.85rem; color: #ccc; display: block; text-align: right; margin-bottom: 4px;">🏆 الأفضل ضد الذكاء الاصطناعي:</label>
-            <div class="ai-stats-grid">
-                <div class="ai-stat-card">
-                    <div class="ai-stat-title">🌱 مبتدئ</div>
-                    <div class="ai-stat-name" id="stat-easy-name">لا يوجد</div>
-                    <div class="ai-stat-count" id="stat-easy-count">0 انتصارات</div>
-                </div>
-                <div class="ai-stat-card">
-                    <div class="ai-stat-title">⚡ متوسط</div>
-                    <div class="ai-stat-name" id="stat-med-name">لا يوجد</div>
-                    <div class="ai-stat-count" id="stat-med-count">0 انتصارات</div>
-                </div>
-                <div class="ai-stat-card">
-                    <div class="ai-stat-title">🧠 محترف</div>
-                    <div class="ai-stat-name" id="stat-hard-name">لا يوجد</div>
-                    <div class="ai-stat-count" id="stat-hard-count">0 انتصارات</div>
-                </div>
-            </div>
+        <button id="btn-create-room" class="btn" type="button">إنشاء غرفة جديدة ➕</button>
+
+        <div class="input-group" style="margin-top:12px;">
+            <label for="room-input">انضمام بكود أو رابط:</label>
+            <input type="text" id="room-input" placeholder="مثال: K7M2QP" maxlength="200" autocomplete="off">
         </div>
+        <button id="btn-join-room" class="btn btn-secondary" type="button">انضمام لغرفة 🔑</button>
 
-        <div class="input-group" id="symbol-select-group">
-            <label>اختر رمزك (للهوست / اللعب الفردي):</label>
-            <div class="select-toggle-container">
-                <button id="sym-x-btn" type="button" class="toggle-btn active-x" onclick="selectSymbol('X')">X</button>
-                <button id="sym-o-btn" type="button" class="toggle-btn" onclick="selectSymbol('O')">O</button>
-            </div>
+        <div class="rooms-list-container">
+            <div class="rooms-list-title">🌐 الغرف العامة المتاحة حالياً:</div>
+            <div id="public-rooms-list"><div class="empty-note">جاري البحث عن غرف...</div></div>
         </div>
-
-        <div id="online-options" class="hidden">
-            <div class="input-group">
-                <label>نوع الغرفة عند الإنشاء:</label>
-                <div class="select-toggle-container">
-                    <button id="room-public-btn" type="button" class="toggle-btn active" onclick="setRoomVisibility(true)">عامة 🌐</button>
-                    <button id="room-private-btn" type="button" class="toggle-btn" onclick="setRoomVisibility(false)">خاصة 🔒</button>
-                </div>
-            </div>
-
-            <button class="btn" onclick="createOnlineRoom()">إنشاء غرفة جديدة ➕</button>
-
-            <div class="input-group" style="margin-top: 12px;">
-                <label>انضمام برمز خاص:</label>
-                <input type="text" id="room-input" placeholder="أدخل رمز الغرفة">
-            </div>
-            <button class="btn btn-secondary" onclick="joinOnlineRoomByInput()">انضمام لغرفة 🔑</button>
-
-            <div class="rooms-list-container">
-                <div class="rooms-list-title">🌐 الغرف العامة المتاحة حالياً:</div>
-                <div id="public-rooms-list">
-                    <div style="text-align: center; color: #888; font-size: 0.8rem;">جاري البحث عن غرف...</div>
-                </div>
-            </div>
-        </div>
-
-        <div id="local-options">
-            <div class="input-group" id="p2-group">
-                <label>اسم المنافس:</label>
-                <input type="text" id="p2-input" value="اللاعب 2">
-            </div>
-            <button class="btn" onclick="startGame()">ابدأ اللعب 🎮</button>
-        </div>
-
-        <div class="developer-footer">unset The First Step of H~~H</div>
     </div>
 
-    <!-- 2. شاشة اللعبة -->
-    <div id="game-screen" class="card hidden">
-        <h1>لعبة X - O</h1>
-
-        <div id="room-display" class="room-code-badge hidden">
-            غرفة: <span id="current-room-code"></span>
+    <div id="local-options">
+        <div class="input-group" id="p2-group">
+            <label for="p2-input">اسم المنافس:</label>
+            <input type="text" id="p2-input" maxlength="16" value="اللاعب 2">
         </div>
-        <button id="btn-share-room" class="btn btn-share hidden" onclick="shareRoomLink()">مشاركة رابط الغرفة 🔗</button>
-
-        <div id="swap-banner" class="swap-banner hidden">
-            <span id="swap-msg-text">طلب منافسك تبديل الرموز! هل توافق؟</span>
-            <div class="swap-buttons">
-                <button class="btn-swap-yes" onclick="respondSwap(true)">موافقة 🟢</button>
-                <button class="btn-swap-no" onclick="respondSwap(false)">رفض 🔴</button>
-            </div>
-        </div>
-
-        <div class="scoreboard">
-            <div id="box-p1" class="score-box active">
-                <span id="name-p1" class="score-name">اللاعب 1</span>
-                <span id="score-p1" class="score-num">0</span>
-            </div>
-            <div class="score-box">
-                <span class="score-name">تعادل</span>
-                <span id="score-ties" class="score-num">0</span>
-            </div>
-            <div id="box-p2" class="score-box">
-                <span id="name-p2" class="score-name">اللاعب 2</span>
-                <span id="score-p2" class="score-num">0</span>
-            </div>
-        </div>
-
-        <div id="timer-box" class="timer-box hidden">⏱️ المتبقي للحركة: <span id="timer-count">15</span>ث</div>
-
-        <div class="status" id="status"></div>
-
-        <div class="board-container">
-            <div class="board" id="board">
-                <div class="cell" data-index="0"></div>
-                <div class="cell" data-index="1"></div>
-                <div class="cell" data-index="2"></div>
-                <div class="cell" data-index="3"></div>
-                <div class="cell" data-index="4"></div>
-                <div class="cell" data-index="5"></div>
-                <div class="cell" data-index="6"></div>
-                <div class="cell" data-index="7"></div>
-                <div class="cell" data-index="8"></div>
-            </div>
-            <svg class="winning-line-svg">
-                <line id="winningLine" x1="0" y1="0" x2="0" y2="0" />
-            </svg>
-        </div>
-
-        <div id="chat-container" class="chat-container hidden">
-            <div class="chat-messages" id="chat-messages"></div>
-            <div class="chat-input-row">
-                <input type="text" id="chat-input" placeholder="اكتب رسالة..." maxlength="30">
-                <button class="btn-send-chat" onclick="sendChatMessage()">إرسال</button>
-            </div>
-            <div class="emoji-quick-bar">
-                <button class="emoji-btn" onclick="sendChatEmoji('👏')">👏</button>
-                <button class="emoji-btn" onclick="sendChatEmoji('🔥')">🔥</button>
-                <button class="emoji-btn" onclick="sendChatEmoji('😂')">😂</button>
-                <button class="emoji-btn" onclick="sendChatEmoji('⏳')">⏳</button>
-                <button class="emoji-btn" onclick="sendChatEmoji('🎮')">🎮</button>
-            </div>
-        </div>
-
-        <button id="btn-swap-request" class="btn btn-warning hidden" onclick="requestSymbolSwap()">طلب تبديل الرموز 🔄</button>
-        <button class="btn btn-secondary" onclick="backToMenu()">القائمة الرئيسية 🏠</button>
-
-        <div class="developer-footer">unset The First Step of H~~H</div>
+        <button id="btn-start-local" class="btn" type="button">ابدأ اللعب 🎮</button>
     </div>
 
-    <!-- ملف البرمجة JavaScript -->
-    <script src="script.js"></script>
+    <div class="board-section">
+        <div class="board-tabs">
+            <button id="tab-ai" class="board-tab active" type="button">🏅 كسبوا الكمبيوتر</button>
+            <button id="tab-online" class="board-tab" type="button">🥇 أكتر انتصارات أونلاين</button>
+        </div>
+        <div id="board-ai" class="board-list"><div class="empty-note">لسه محدش كسب التلات مستويات.</div></div>
+        <div id="board-online" class="board-list hidden"><div class="empty-note">لسه مفيش نتائج أونلاين.</div></div>
+        <div class="board-note">النتائج متسجلة باسمك ومربوطة بمفتاح جهازك، ومحدش يقدر يكتب نتيجة مكانك.</div>
+    </div>
+</div>
+
+<!-- 2. شاشة اللعبة -->
+<div id="game-screen" class="card hidden">
+    <h1>لعبة X - O</h1>
+
+    <div id="room-display" class="room-code-badge hidden">
+        <span id="room-role-badge" class="role-badge">هوست</span>
+        غرفة: <span id="current-room-code"></span>
+    </div>
+    <div id="room-actions" class="room-actions hidden">
+        <button id="btn-share-room" class="btn btn-share" type="button">مشاركة رابط الغرفة 🔗</button>
+        <button id="btn-copy-room" class="btn btn-secondary" type="button">نسخ الكود 📋</button>
+    </div>
+
+    <div id="swap-banner" class="swap-banner hidden">
+        <span>طلب منافسك تبديل الرموز! هل توافق؟</span>
+        <div class="swap-buttons">
+            <button id="btn-swap-yes" class="btn-swap-yes" type="button">موافقة 🟢</button>
+            <button id="btn-swap-no" class="btn-swap-no" type="button">رفض 🔴</button>
+        </div>
+    </div>
+
+    <div class="scoreboard">
+        <div id="box-p1" class="score-box active">
+            <span id="name-p1" class="score-name">اللاعب 1</span>
+            <span id="score-p1" class="score-num">0</span>
+        </div>
+        <div class="score-box">
+            <span class="score-name">تعادل</span>
+            <span id="score-ties" class="score-num">0</span>
+        </div>
+        <div id="box-p2" class="score-box">
+            <span id="name-p2" class="score-name">اللاعب 2</span>
+            <span id="score-p2" class="score-num">0</span>
+        </div>
+    </div>
+
+    <div id="timer-box" class="timer-box hidden">⏱️ المتبقي للحركة: <span id="timer-count">20</span>ث</div>
+
+    <div class="status" id="status"></div>
+
+    <div class="board-container">
+        <div class="board" id="board">
+            <button class="cell" type="button" data-index="0" aria-label="خانة 1"></button>
+            <button class="cell" type="button" data-index="1" aria-label="خانة 2"></button>
+            <button class="cell" type="button" data-index="2" aria-label="خانة 3"></button>
+            <button class="cell" type="button" data-index="3" aria-label="خانة 4"></button>
+            <button class="cell" type="button" data-index="4" aria-label="خانة 5"></button>
+            <button class="cell" type="button" data-index="5" aria-label="خانة 6"></button>
+            <button class="cell" type="button" data-index="6" aria-label="خانة 7"></button>
+            <button class="cell" type="button" data-index="7" aria-label="خانة 8"></button>
+            <button class="cell" type="button" data-index="8" aria-label="خانة 9"></button>
+        </div>
+        <svg class="winning-line-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <line id="winningLine" x1="0" y1="0" x2="0" y2="0" />
+        </svg>
+    </div>
+
+    <div id="chat-container" class="chat-container hidden">
+        <div class="chat-messages" id="chat-messages"></div>
+        <div class="chat-input-row">
+            <input type="text" id="chat-input" placeholder="اكتب رسالة..." maxlength="120" autocomplete="off">
+            <button id="btn-send-chat" class="btn-send-chat" type="button">إرسال</button>
+        </div>
+        <div class="emoji-quick-bar">
+            <button class="emoji-btn" type="button" data-emoji="👏">👏</button>
+            <button class="emoji-btn" type="button" data-emoji="🔥">🔥</button>
+            <button class="emoji-btn" type="button" data-emoji="😂">😂</button>
+            <button class="emoji-btn" type="button" data-emoji="⏳">⏳</button>
+            <button class="emoji-btn" type="button" data-emoji="🎮">🎮</button>
+        </div>
+    </div>
+
+    <button id="btn-swap-request" class="btn btn-warning hidden" type="button">طلب تبديل الرموز 🔄</button>
+    <button id="btn-leave" class="btn btn-secondary" type="button">القائمة الرئيسية 🏠</button>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="script.js"></script>
 </body>
 </html>
