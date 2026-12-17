@@ -1463,6 +1463,11 @@ async function init() {
     const k = params.get('k');
     if (rid) {
         selectMode('online');
+        if (!ME.name) {
+            saveName('ضيف');
+            if ($('p1-input')) $('p1-input').value = ME.name;
+            publishLeaderboard();
+        }
         joinRoomById({ id: rid.toUpperCase(), secret: k || '', isPublic: !k });
     }
 }
