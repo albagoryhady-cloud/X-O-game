@@ -252,6 +252,7 @@ let state = null;      // آخر حالة موثوقة
 let role = 'none';     // host | guest | none
 let lastStateAt = 0;
 let myEpoch = 0;
+let joinedOnce = false;
 let hostTimer = null;
 let guestTimer = null;
 let restartTimer = null;
@@ -313,6 +314,7 @@ async function createRoom(isPublic) {
     const key = await deriveKey(targets.secret);
     room = { id: id, secret: secret, topic: targets.topic, key: key, isPublic: isPublic };
     role = 'host';
+    joinedOnce = false;
     myEpoch = 1;
     const mySym = userSymbol;
     state = newState(id, isPublic, mySym);
@@ -407,7 +409,7 @@ async function onRoomPayload(payload) {
     if (body) applyState(body);
 }
 async function onIntentPayload(payload) {
-    if (!room || role !== 'host' || !payload) return;
+    if (!room || !payload) return;
     let pack;
     try { pack = JSON.parse(payload); } catch (e) { return; }
     const env = await openObj(pack, room.key);
@@ -422,6 +424,11 @@ async function onIntentPayload(payload) {
     if (seenIntents.has(key)) return;
     seenIntents.add(key);
     if (seenIntents.size > 400) seenIntents = new Set();
+    if (env.body.kind === 'handover') {
+        if (role === 'guest' && state && state.host && state.host.id === env.by) takeOverAsHost();
+        return;
+    }
+    if (role !== 'host') return;
     hostHandleIntent(env.by, raw, env.body);
 }
 
@@ -474,6 +481,14 @@ function applyState(next) {
     else if (next.guest && next.guest.id === ME.id) role = 'guest';
     else role = 'spectator';
     if (room.isPublic) lobby.set(next.id, next);
+    if (role === 'guest') joinedOnce = true;
+    if (joinedOnce && role === 'spectator' && !next.guest) {
+        detachRoom();
+        room = null; state = null; role = 'none'; joinedOnce = false;
+        toast('اتشالت من الغرفة لأن وقتك خلص من غير ما تلعب', 6000);
+        backToMenu();
+        return;
+    }
     countRoundResult(next);
     renderOnline();
 }
@@ -561,9 +576,6 @@ function hostHandleIntent(byId, raw, body) {
             state.swap = null;
             state.chat = [];
             publishState();
-        } else if (isHost) {
-            // الهوست ساب الغرفة: الغرفة تتنقل للضيف
-            promoteGuestToHost();
         }
         return;
     }
@@ -604,22 +616,6 @@ function endRound(winner, winIndex) {
         publishState();
     }, 2800);
 }
-async function promoteGuestToHost() {
-    if (!state.guest) return;
-    const g = state.guest;
-    state.host = { id: g.id, name: g.name, sym: g.sym, raw: g.raw };
-    state.guest = null;
-    state.active = false;
-    state.board = ['', '', '', '', '', '', '', '', ''];
-    state.turn = 'X';
-    state.winner = null; state.winIndex = null;
-    state.deadline = 0;
-    state.swap = null;
-    state.chat = [];
-    myEpoch = (myEpoch || 1) + 1;
-    if (role === 'host') { await publishState(); } else { role = 'host'; myEpoch = state.epoch + 1; await publishState(); }
-}
-
 function startHostLoop() {
     stopHostLoop();
     hostTimer = setInterval(() => {
@@ -633,13 +629,35 @@ function startHostLoop() {
 }
 function stopHostLoop() { if (hostTimer) { clearInterval(hostTimer); hostTimer = null; } }
 
-function hostTimeout() {
+async function hostTimeout() {
     if (!state || !state.guest) return;
-    const loserIsHost = state.turn === state.host.sym;
-    const winnerSym = loserIsHost ? state.guest.sym : state.host.sym;
-    endRound(winnerSym, null);
-    if (role === 'host') toast('خلص الوقت، الجولة راحت للمنافس ⏱️');
+    const idleIsHost = state.turn === state.host.sym;
+    const idleName = idleIsHost ? state.host.name : state.guest.name;
+    if (idleIsHost) {
+        state.lastEvent = { kind: 'removed', name: idleName, ts: nowMs() };
+        await publishState();
+        await sendIntent({ kind: 'handover' });
+        detachRoom();
+        room = null; state = null; role = 'none'; joinedOnce = false;
+        toast('خرجت من الغرفة لأن وقتك خلص من غير ما تلعب', 6000);
+        backToMenu();
+    } else {
+        state.guest = null;
+        state.active = false;
+        state.board = ['', '', '', '', '', '', '', '', ''];
+        state.turn = 'X';
+        state.winner = null;
+        state.winIndex = null;
+        state.deadline = 0;
+        state.swap = null;
+        state.chat = [];
+        state.lastEvent = { kind: 'removed', name: idleName, ts: nowMs() };
+        await publishState();
+        toast('المنافس اتشال من الغرفة لأن وقته خلص', 6000);
+        renderOnline();
+    }
 }
+
 function startGuestLoop() {
     stopGuestLoop();
     guestTimer = setInterval(() => {
@@ -668,7 +686,12 @@ async function takeOverAsHost() {
     lastStateAt = nowMs();
     await publishState();
     renderOnline();
-    setStatus('صاحب الغرفة خرج، بقت الغرفة بتاعتك 👑 في انتظار لاعب تاني...');
+    const ev = state && state.lastEvent;
+    if (ev && ev.kind === 'removed' && (nowMs() - ev.ts) < 30000) {
+        setStatus('اتشال ' + ev.name + ' بسبب الخمول ⏱️ — الغرفة بقت بتاعتك 👑 وفي انتظار لاعب تاني');
+    } else {
+        setStatus('صاحب الغرفة خرج، بقت الغرفة بتاعتك 👑 في انتظار لاعب تاني...');
+    }
 }
 
 /* ---------- انضمام ---------- */
@@ -690,6 +713,7 @@ async function joinRoomById(rawId) {
 
     room = { id: parsed.id, secret: parsed.secret, topic: targets.topic, key: targets.key, isPublic: parsed.isPublic };
     state = st;
+    joinedOnce = false;
     role = st.host && st.host.id === ME.id ? 'host' : 'guest';
     myEpoch = st.epoch || 1;
     lastStateAt = nowMs();
@@ -739,7 +763,7 @@ async function leaveRoom() {
     if (!room) { backToMenu(); return; }
     if (role === 'host') {
         if (state && state.guest) {
-            await promoteGuestToHost();
+            await sendIntent({ kind: 'handover' });
         } else {
             clearRetained(room.topic);
         }
@@ -913,7 +937,12 @@ function renderOnline() {
     }
 
     if (!st.guest) {
-        setStatus('في انتظار انضمام اللاعب الثاني... ⏳');
+        const ev = st.lastEvent;
+        if (ev && ev.kind === 'removed' && (nowMs() - ev.ts) < 25000) {
+            setStatus('اتشال ' + ev.name + ' بسبب الخمول ⏱️ — الغرفة مفتوحة للاعب تاني');
+        } else {
+            setStatus('في انتظار انضمام اللاعب الثاني... ⏳');
+        }
     } else if (st.winner) {
         if (st.winner === 'tie') setStatus('🤝 تعادل! جولة جديدة بعد لحظات...');
         else {
